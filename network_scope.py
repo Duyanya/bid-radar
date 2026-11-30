@@ -5,7 +5,7 @@ remain available even when the current scope decision is false.
 """
 import re
 
-RULE_VERSION = '2026-11-26'
+RULE_VERSION = '2026-11-30'
 # Shared by keyword discovery and the scope used by collection / published pages.
 # These identify a network domain; software-delivery and exclusion checks still apply.
 BROADBAND_TERMS = (

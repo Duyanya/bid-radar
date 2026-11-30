@@ -3,6 +3,30 @@ from classifier import classify
 
 
 class ScopeTests(unittest.TestCase):
+    def test_provincial_branch_is_eligible_for_network_software(self):
+        project = '2026年中国联通新疆分公司宽带全流程可视化监控平台采购项目'
+        titles = [
+            project + '询比采购公告',
+            project + '中选候选人公示',
+            '中国联通新疆维吾尔自治区分公司宽带监控平台采购项目',
+            '中国电信股份有限公司江苏省分公司宽带诊断平台采购项目',
+            '上海移动分公司宽带监控平台采购项目',
+        ]
+        for title in titles:
+            with self.subTest(title=title):
+                self.assertTrue(classify(title)[0], classify(title))
+
+    def test_provincial_branch_exception_does_not_admit_other_projects(self):
+        titles = [
+            '中国联通新疆分公司乌鲁木齐分公司宽带监控平台采购项目',
+            '中国联通新疆乌鲁木齐分公司宽带监控平台采购项目',
+            '中国联通新疆分公司宽带接入工程施工采购项目',
+            '中国联通新疆分公司宽带监控平台运维服务采购项目',
+        ]
+        for title in titles:
+            with self.subTest(title=title):
+                self.assertFalse(classify(title)[0], classify(title))
+
     def test_network_domain_and_resource_software(self):
         from network_scope import SEARCH_TERMS, hits
 
