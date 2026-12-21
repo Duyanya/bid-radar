@@ -42,6 +42,13 @@
   .spacer{flex:1}
 
   .wrap{background:var(--panel);border:1px solid var(--line);border-radius:11px;overflow:hidden}
+
+  .lists{display:grid;gap:18px}
+  .list-section{min-width:0}
+  .section-head{display:flex;align-items:baseline;gap:10px;margin:4px 2px 8px}
+  .section-title{font-size:15px;font-weight:650;color:#f0f6fc}
+  .section-count{font-size:12px;color:#93c5fd;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.28);padding:2px 8px;border-radius:999px}
+  .section-note{font-size:12px;color:var(--dim)}
   table{width:100%;border-collapse:collapse;font-size:13px}
   thead th{background:var(--panel2);text-align:left;padding:11px 13px;font-weight:600;
     font-size:12px;color:var(--dim);letter-spacing:.4px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:2}
@@ -166,9 +173,16 @@
   <button class="btn pri" id="rf" onclick="refresh()">立即抓取</button>
 </div>
 
-<div class="wrap">
-  <table>
-    <thead><tr>
+<div class="lists">
+  <section class="list-section" aria-labelledby="tenderTitle">
+    <div class="section-head">
+      <div class="section-title" id="tenderTitle">招标公告 / 询比公告</div>
+      <span class="section-count" id="tenderCount">0 条</span>
+      <span class="section-note">采购、招标、询比等前置公告</span>
+    </div>
+    <div class="wrap">
+      <table>
+        <thead class="filterable-head"><tr>
       <th class="sortable" data-k="title" style="width:26%">名称<span class="arrow">↕</span></th>
       <th style="width:22%">项目建设内容</th>
       <th>公告类型</th>
@@ -180,8 +194,34 @@
       <th>来源</th>
       <th>状态</th>
     </tr></thead>
-    <tbody id="tb"><tr><td colspan="10" class="empty">加载中…</td></tr></tbody>
-  </table>
+        <tbody id="tbTender"><tr><td colspan="10" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="list-section" aria-labelledby="candidateTitle">
+    <div class="section-head">
+      <div class="section-title" id="candidateTitle">中标候选人 / 中选候选人公示</div>
+      <span class="section-count" id="candidateCount">0 条</span>
+      <span class="section-note">候选人及评审结果单独展示</span>
+    </div>
+    <div class="wrap">
+      <table>
+        <thead><tr>
+      <th class="sortable" data-k="title" style="width:26%">名称<span class="arrow">↕</span></th>
+      <th style="width:22%">项目建设内容</th>
+      <th>公告类型</th>
+      <th class="sortable on" data-k="publish_date">发布日期<span class="arrow">↓</span></th>
+      <th class="sortable" data-k="deadline">截止日期<span class="arrow">↕</span></th>
+      <th class="sortable" data-k="amount_value">招标金额<span class="arrow">↕</span></th>
+      <th>中选厂商</th>
+      <th>运营商</th>
+      <th>来源</th>
+      <th>状态</th>
+    </tr></thead>
+        <tbody id="tbCandidate"><tr><td colspan="10" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
 </div>
 
 <div class="foot">
@@ -417,7 +457,7 @@ document.addEventListener('mousedown', e => {
 window.addEventListener('resize', closePop);
 
 function initFunnels(){
-  document.querySelectorAll('thead th').forEach((th, i) => {
+  document.querySelectorAll('thead.filterable-head th').forEach((th, i) => {
     const col = COLS[i];
     if (!col || th.querySelector('.fbtn')) return;
     const b = document.createElement('span');
@@ -433,7 +473,7 @@ function initFunnels(){
 }
 
 function syncFunnel(){
-  document.querySelectorAll('thead th').forEach((th, i) => {
+  document.querySelectorAll('thead.filterable-head th').forEach((th, i) => {
     const col = COLS[i], b = th.querySelector('.fbtn');
     if (!col || !b) return;
     const on = cfActive(col.k);
@@ -459,18 +499,32 @@ function clearColFilters(){
   toast('已清空表头列筛选');
 }
 
-function renderView(){
-  const rows = applySort(applyColFilters(RAW));
-  VIEW = rows;
-  const tb = $('tb');
+function isCandidateNotice(r){
+  const text = `${r.notice_type || ''} ${r.title || ''}`;
+  return /中标候选人|中选候选人|候选人公示/.test(text);
+}
+
+function renderSection(id, rows){
+  const tb = $(id);
   if (!rows.length){
-    tb.innerHTML = '<tr><td colspan="10" class="empty">没有符合条件的记录 — 请放宽查询条件或点击“重置条件”</td></tr>';
+    tb.innerHTML = '<tr><td colspan="10" class="empty">当前筛选没有符合条件的记录</td></tr>';
   } else {
     tb.innerHTML = rows.map(row).join('');
   }
+}
+
+function renderView(){
+  const rows = applySort(applyColFilters(RAW));
+  VIEW = rows;
+  const candidateRows = rows.filter(isCandidateNotice);
+  const tenderRows = rows.filter(r => !isCandidateNotice(r));
+  renderSection('tbTender', tenderRows);
+  renderSection('tbCandidate', candidateRows);
+  $('tenderCount').textContent = `${tenderRows.length} 条`;
+  $('candidateCount').textContent = `${candidateRows.length} 条`;
   const sk = {publish_date:'发布日期', deadline:'截止日期', amount_value:'金额', title:'名称'}[SORT.k] || '发布日期';
   const n = cfCount();
-  $('liveTxt').textContent = `显示 ${rows.length} / ${RAW.length} 条 · ${sk}${SORT.dir === 1 ? '升序' : '降序'}`
+  $('liveTxt').textContent = `显示 ${rows.length} / ${RAW.length} 条 · 公告 ${tenderRows.length} · 候选人 ${candidateRows.length} · ${sk}${SORT.dir === 1 ? '升序' : '降序'}`
     + (n ? ` · 列筛选 ${n} 项` : '') + ($('scope').value === 'all' ? ' · 全部留存' : ' · 网络域项目');
   syncFunnel();
 }

@@ -40,6 +40,7 @@ class ScopeTests(unittest.TestCase):
             '湖北联通线路资源管理平台软件定制开发服务框架采购项目',
             '山东移动管线施工管理系统软件开发服务采购项目',
             '浙江移动管道资源租赁管理平台开发服务采购项目',
+            '中国联通新疆分公司号线国产信创研发项目一期采购项目招标公告',
         ]
         for title in titles:
             with self.subTest(title=title):

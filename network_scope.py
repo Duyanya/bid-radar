@@ -5,7 +5,7 @@ remain available even when the current scope decision is false.
 """
 import re
 
-RULE_VERSION = '2026-11-30'
+RULE_VERSION = '2026-12-21'
 # Shared by keyword discovery and the scope used by collection / published pages.
 # These identify a network domain; software-delivery and exclusion checks still apply.
 BROADBAND_TERMS = (
@@ -18,7 +18,7 @@ NETWORK_RESOURCE_TERMS = (
     '网络域', '管线', '通信管道', '管道资源', '杆路', '管孔', '纤芯',
     '宽带资源', '通信资源', '线路资源', '光缆资源', '光纤资源',
     '网元资源', '端口资源', '接入资源', '传输资源', '无线资源',
-    '机房资源', '站址资源', '号线资源', '资源核配', '资源预占',
+    '机房资源', '站址资源', '号线资源', '号线', '资源核配', '资源预占',
 )
 SEARCH_TERMS = [
     '网管', 'OSS', '网络监控', '网络运维', '故障调度', '网络指挥',
