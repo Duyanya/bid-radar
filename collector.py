@@ -12,6 +12,8 @@ from datetime import datetime, timedelta
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 import db
 import classifier
+from notice_rules import PACKAGE, direct_suppliers, notice_info
+from urllib.parse import urlencode, parse_qs
 from pypdf import PdfReader
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -145,11 +147,17 @@ _GOOD_TAIL = ("公司", "集团", "研究院", "设计院", "厂", "中心", "�
               "银行", "大学", "学院")
 
 
-def parse_winner(text):
+def parse_winner(text, *, direct=False):
     """仅在中选/成交标签后读取机构名称，保留全部标包并修复 PDF 断行。"""
     if not text:
         return None
-    flat = re.sub(r"(?<=[一-龥（）()])\s*\n\s*(?=[一-龥（）()])", "", text)
+    text = re.sub(r"第一名[ \t]+([一-龥A-Za-z0-9（）()· \t]{3,68}?公司)(?=\s|$)",
+                  lambda m: "第一名：" + re.sub(r"\s+", "", m[1]), text)
+    # 电信候选人公示把名次与单位分行，正式结果常用带序号的表格。
+    text = re.sub(r"(第一(?:中标|中选|成交)候选人)\s*[（(]1[）)]\s*单位名称[：:]", r"\1：", text)
+    text = re.sub(r"(?:排名|序号)\s*(成交供应商名称|中标人|中选人)"
+                  r"(?:（按综合排名排序）\s*中标人数量)?\s+1\s+", r"\1：", text)
+    flat = re.sub(r"(?<=[一-龥（）()])\s*\n\s*(?!采购包|标包|标段|包\d)(?=[一-龥（）()])", "", text)
     keys = sorted(set(WINNER_KEYS + ("中选候选人", "中标候选人", "成交候选人")), key=len, reverse=True)
     label = r"(?:" + "|".join(map(re.escape, keys)) + r")(?:名称)?\s*(?:(?:如下|为)\s*[：:]?|[：:])\s*"
     chars = r"[一-龥A-Za-z0-9（）()·&－—\-]"
@@ -163,7 +171,7 @@ def parse_winner(text):
         tail = flat[match.end():]
         # 只读取紧随结果标签的名单；采购人、代理机构等后续内容不能进入名单。
         for _ in range(100):
-            tail = re.sub(r"^[\s，,、；;]*(?:[（(]?\d+[）).．、]\s*)?", "", tail)
+            tail = re.sub(r"^[\s，,、；;]*(?:" + PACKAGE + r"\s*)?", "", tail)
             if re.match(r"(?:采购人|招标人|采购代理|招标代理|代理机构|候选人|公示|项目)", tail):
                 break
             m = company.match(tail) or institution.match(tail)
@@ -175,7 +183,18 @@ def parse_winner(text):
             tail = tail[m.end():]
             if not re.match(r"(?:\s+|[，,、；;]|[（(]?\d+[）).．、])", tail):
                 break
-    return "、".join(found) if found else None
+    if found:
+        return "、".join(found)
+    return direct_suppliers(text) if direct else None
+
+
+def parse_supplier(row, text):
+    info = notice_info({**row, "content": text})
+    if info["notice_group"] != "result":
+        return None
+    if info["supplier_role"] == "拟采购供应商":
+        return direct_suppliers(text)
+    return parse_winner(text, direct=info["is_direct"])
 
 
 BUILD_KEYS = [
@@ -921,24 +940,7 @@ def fetch_cmcc(pg, pages=3, page_size=20, notice_type="PROCUREMENT"):
             print(f"  [CMCC] page {pno} empty, stop")
             break
 
-        for it in content:
-            title = it.get("name") or ""
-            if not title.strip():
-                continue
-            rows.append({
-                "id": "cmcc_" + str(it.get("id")),
-                "uuid": str(it.get("uuid") or ""),
-                "title": title,
-                "notice_type": it.get("publishOneType_dictText") or "采购公告",
-                "publish_date": (it.get("publishDate") or "")[:10],
-                "deadline": (it.get("backDate") or it.get("tenderSaleDeadline") or "")[:16],
-                "operator": "中国移动",
-                "region": it.get("companyTypeName") or "",
-                "source": "中国移动采购与招标网",
-                "url": f"https://b2b.10086.cn/b2b/main/preparePurchaseNoticeList.html#/noticeDetail?publishId={it.get('id')}&publishUuid={it.get('uuid')}&publishType={it.get('publishType') or 'PROCUREMENT'}",
-                "content": "",
-                "publish_type": notice_type,
-            })
+        rows.extend(row for it in content if (row := _cmcc_row(it, notice_type)))
         print(f"  [CMCC/{notice_type}] page {pno}: +{len(content)}")
         time.sleep(random.uniform(1.2, 2.2))
     return rows
@@ -947,8 +949,10 @@ def fetch_cmcc(pg, pages=3, page_size=20, notice_type="PROCUREMENT"):
 # ---- 关键词补扫（实测 name 参数就是关键词过滤）----
 # 只翻最新 N 页会漏掉窗口外的公告：河北移动数字化网络运营沙盘（11-11 16:41 发布）
 # 当时就没进最新 300 条。用 name=关键词 精确捞回来。
-from network_scope import SEARCH_TERMS, needs_detail
+from network_scope import SEARCH_TERMS, needs_detail, hits, NETWORK, MIGRATION
 CMCC_SWEEP_KW = SEARCH_TERMS
+FOCUS_TERMS = ('号线', '综合资源', '资源管理', '网管', '宽固', '网络域', 'OSS',
+               '云网', '装维', '网络运营', '网络资源', '管线', '宽带', '信创')
 
 
 def _cmcc_row(it, notice_type):
@@ -959,7 +963,9 @@ def _cmcc_row(it, notice_type):
         "id": "cmcc_" + str(it.get("id")),
         "uuid": str(it.get("uuid") or ""),
         "title": title,
-        "notice_type": it.get("publishOneType_dictText") or "采购公告",
+        "notice_type": it.get("publishOneType_dictText") or {
+            "ONE_SOURCE_PROCUREMENT": "直接采购公告", "CANDIDATE_PUBLICITY": "候选人公示",
+            "SELECTION_RESULTS": "结果公示"}.get(notice_type, "采购公告"),
         "publish_date": (it.get("publishDate") or "")[:10],
         "deadline": (it.get("backDate") or it.get("tenderSaleDeadline") or "")[:16],
         "operator": "中国移动",
@@ -1015,16 +1021,47 @@ CT_TYPES = {
     "ow7t": "直接采购公示",
     "cgjh10": "采购计划",
 }
+CT_HOME = "https://caigou.chinatelecom.com.cn"
+CT_DETAIL_TYPES = {"e2no": "1", "e3erht": "3", "n0eves": "7", "ow7t": "2"}
 
 
-def fetch_ct(pg, pages=2, page_size=20, types=None):
+def ct_url(it, tp):
+    if tp in CT_DETAIL_TYPES and all(it.get(k) for k in ("docId", "docTypeCode", "securityViewCode")):
+        return CT_HOME + "/DeclareDetails?" + urlencode({
+            "id": it["docId"], "type": CT_DETAIL_TYPES[tp],
+            "docTypeCode": it["docTypeCode"], "securityViewCode": it["securityViewCode"]})
+    return CT_HOME + "/portal/noticeDetail?" + urlencode({"id": it.get("id"), "docId": it.get("docId")})
+
+
+def fetch_ct_detail(pg, row):
+    """读取阳光采购网公开的正文。没有公开详情链接时不猜厂商。"""
+    url = row.get("url") or ""
+    if not url.startswith(CT_HOME + "/DeclareDetails?"):
+        return None, None, "无公开详情链接"
+    try:
+        pg.goto(url, wait_until="domcontentloaded", timeout=45000)
+        pg.wait_for_function("""() => {
+          const text = document.body.innerText.split('打印正文')[1] || '';
+          return text.includes('采购人') || text.includes('供应商') || text.includes('招标人')
+                 || text.includes('成交人') || text.includes('中标人');
+        }""", timeout=16000)
+        body = pg.locator("body").inner_text()
+        if re.sub(r'\s+', '', row["title"]) not in re.sub(r'\s+', '', body):
+            return None, None, "详情标题不匹配"
+        text = body.split("打印正文", 1)[-1].split("智慧客服已上线")[0].strip()
+        return text, None, None
+    except Exception as exc:
+        return None, None, str(exc)[:90]
+
+
+def fetch_ct(pg, pages=2, page_size=50, types=None, keyword=""):
     """抓电信公告。返回结构实测为 data.pageInfo.list。
 
     电信有 IP 限流，连续约 8 次请求即被封，必须 3-5 秒间隔。
     """
     rows = []
     seen_ids = set()
-    for tp in (types or ["e2no", "e3erht", "n0eves"]):
+    for tp in (types or ["ow7t", "e2no", "e3erht", "n0eves"]):
         tname = CT_TYPES.get(tp, tp)
         for pno in range(1, pages + 1):
             try:
@@ -1033,10 +1070,12 @@ def fetch_ct(pg, pages=2, page_size=20, types=None):
                         headers:{'Content-Type':'application/json'},
                         body: JSON.stringify(body)});
                     return await r.json();
-                }""", [CT_LIST, {"pageNum": pno, "pageSize": page_size, "type": tp}])
+                }""", [CT_LIST, {"pageNum": pno, "pageSize": page_size, "type": tp, "title": keyword}])
             except Exception as e:
                 print(f"  [CT] {tname} p{pno} error: {str(e)[:60]}")
+                time.sleep(5.5)
                 break
+            time.sleep(random.uniform(5.0, 8.0))
             pi = ((j.get("data") or {}).get("pageInfo") or {})
             lst = pi.get("list") or []
             if not lst:
@@ -1061,24 +1100,28 @@ def fetch_ct(pg, pages=2, page_size=20, types=None):
                     "id": "ct_" + str(it.get("id")),
                     "uuid": str(it.get("docId") or ""),
                     "title": title,
-                    "notice_type": it.get("docType") or tname,
+                    "notice_type": tname if tp == "ow7t" else (it.get("docType") or tname),
                     "publish_date": (it.get("createDate") or "")[:10],
                     "deadline": p_end[:16] if p_end else "",
                     "operator": "中国电信",
                     "region": it.get("provinceName") or "",
                     "source": "中国电信阳光采购网",
-                    "url": ("https://caigou.chinatelecom.com.cn/portal/noticeDetail"
-                            f"?id={it.get('id')}&docId={it.get('docId')}"),
+                    "url": ct_url(it, tp),
                     "content": "",
                     "publish_type": tp,
                 })
             print(f"  [CT/{tname}] p{pno}: +{len(lst)} (总 {pi.get('total')})")
-            time.sleep(random.uniform(5.0, 8.0))   # 电信限流严格，间隔要够长
     return rows
 
 
 # ---------------- 详情（PDF正文）----------------
 CMCC_DETAIL = "/api-b2b/api-sync-es/white_list_api/b2b/publish/queryDetail"
+
+
+def cmcc_publish_type(row):
+    # 详情参数使用原站链接中的 publishType，不能用展示分组或列表的 publishOneType。
+    query = (row.get("url") or "").partition("?")[2]
+    return parse_qs(query).get("publishType", ["PROCUREMENT"])[0]
 
 
 def fetch_cmcc_detail(pg, item):
@@ -1101,11 +1144,11 @@ def fetch_cmcc_detail(pg, item):
     except Exception as e:
         return None, None, str(e)[:80]
 
-    if '"code":0' not in r:
-        return None, None, r[:100]
-
     try:
-        d = json.loads(r).get("data") or {}
+        response = json.loads(r)
+        if str(response.get("code")) != "0":
+            return None, None, r[:100]
+        d = response.get("data") or {}
     except Exception:
         return None, None, "json parse fail"
 
@@ -1125,55 +1168,61 @@ def fetch_cmcc_detail(pg, item):
     return re.sub(r"[ \t]+", " ", text), d, None
 
 
+def apply_detail(row, text):
+    """从同一份公开原文提取字段。供应商必须有明确的公示依据。"""
+    row["content"] = text[:8000]
+    amount = parse_amount(text)
+    if amount:
+        row.update(amount_value=amount, amount_raw=str(amount))
+    name = parse_supplier(row, text)
+    if name:
+        row["winner"] = name
+    title = re.sub(r"(?:公开询比转)?(?:直接采购|单一来源)(?:信息|需求|事前|评审结果)?(?:公告|公示)$",
+                   "", row.get("title", "")).rstrip(" _-")
+    build = parse_build_content(text, title)
+    if build:
+        row["build_content"] = re.sub(r"(?:转)?直接(?:采购)?(?:事前|需求|信息)?(?:公示|公告)?$", "", build)
+    if row["id"].startswith("cu_"):
+        row["deadline"] = _cu_deadline(text) or row.get("deadline", "")
+    row["snapshot_path"] = db.save_snapshot(row["id"], text)
+
+
+def detail_priority(row):
+    title = row["title"]
+    info = notice_info(row)
+    return (not classifier.classify(title)[0], not info["is_direct"],
+            not hits(title, MIGRATION), not hits(title, NETWORK),
+            info["notice_group"] != "result")
+
+
+def detail_queue(rows, limit):
+    candidates = [r for r in rows if not r.get("content") and needs_detail(r["title"])]
+    candidates.sort(key=detail_priority)
+    return candidates[:limit] if limit else candidates
+
+
 def enrich_detail(pg, rows, limit=0):
-    """进详情（PDF）补建设内容/金额/中选厂商，并保存快照。"""
+    """每家在自己的官网上下文中取详情，按网络域和直采优先。"""
     done = 0
-    for r in rows:
-        if limit and done >= limit:
-            break
-        # 电信详情接口需登录态，列表接口已带标题/发布日/截止日。
-        # 不能走移动的 queryDetail（会拼出错误 URL），改为按标题归纳建设内容，
-        # 金额/中选厂商详情取不到就留空，不编造。
-        if r["id"].startswith("ct_"):
-            bc = parse_build_content("", r.get("title", ""))
-            if bc:
-                r["build_content"] = bc
-            ok, lv, why = classifier.classify(r.get("title", ""), "")
-            r["relevance"], r["relevance_reason"] = lv, why
-            done += 1
-            print(f"    ok {r['id']} 金额=None 建设内容={'Y' if bc else 'N'}（电信详情不可达，按标题归纳）")
-            continue
-        # publishType 必须与公告类型匹配，否则移动返回瑞数混淆页（实测）
-        pt = r.get("publish_type") or "PROCUREMENT"
-        if re.search(r"结果公示|中选|中标|成交|候选人", r.get("title", "")):
-            pt = "SELECTION_RESULTS"
-        it = {"id": r["id"].replace("cmcc_", ""), "uuid": r.get("uuid", ""),
-              "publishType": pt}
-        if not it["uuid"]:
-            print(f"    skip {r['id']}: 无 uuid（列表未带出）")
-            continue
-        text, meta, err = fetch_cmcc_detail(pg, it)
-        if err:
-            print(f"    detail fail {r['id']}: {err}")
-            continue
+    for row in detail_queue(rows, limit):
+        if row["id"].startswith("ct_"):
+            text, _, err = fetch_ct_detail(pg, row)
+            delay = 5.5
+        elif row["id"].startswith("cu_"):
+            text, _, err = fetch_cu_detail(pg, row["uuid"])
+            delay = 1.8
+        else:
+            if not row.get("uuid"):
+                continue
+            text, _, err = fetch_cmcc_detail(pg, {
+                "id": row["id"][5:], "uuid": row["uuid"], "publishType": cmcc_publish_type(row)})
+            delay = 1.3
         if text:
-            r["content"] = text[:8000]
-            a_num = parse_amount(text)
-            if a_num:
-                r["amount_value"] = a_num
-                r["amount_raw"] = str(a_num)
-            w = parse_winner(text)
-            if w:
-                r["winner"] = w
-            bc = parse_build_content(text, r.get("title", ""))
-            if bc:
-                r["build_content"] = bc
-            ok, lv, why = classifier.classify(r.get("title", ""), text)
-            r["relevance"], r["relevance_reason"] = lv, why
-            r["snapshot_path"] = db.save_snapshot(r["id"], text)
+            apply_detail(row, text)
             done += 1
-            print(f"    ok {r['id']} 金额={r.get('amount_value')} 建设内容={'Y' if bc else 'N'}")
-        time.sleep(random.uniform(0.8, 1.6))
+        elif err:
+            print(f"    detail {row['id']}: {str(err)[:80]}")
+        time.sleep(delay)
     return done
 
 
@@ -1212,7 +1261,7 @@ def cuisine(p):
     return b, ctx, ctx.new_page()
 
 
-def fetch_cu(pg, pages=2, page_size=20):
+def fetch_cu(pg, pages=2, page_size=20, keyword=""):
     """抓联通公告列表。返回统一结构的 rows。
 
     注意：接口实际每页返回 10 条（不按 pageSize 给），所以不能用
@@ -1236,7 +1285,7 @@ def fetch_cu(pg, pages=2, page_size=20):
                 data = pg.evaluate(js, [
                     CU_LIST,
                     {"pageNo": str(pno), "pageSize": str(page_size),
-                     "modeNo": "BizAnnoVoBtable", "annoType": tp},
+                     "modeNo": "BizAnnoVoBtable", "annoType": tp, **({"annoName": keyword} if keyword else {})},
                 ])
             except Exception as e:
                 print(f"  [CU/{tname}] p{pno} 异常: {str(e)[:60]}")
@@ -1274,10 +1323,10 @@ def fetch_cu(pg, pages=2, page_size=20):
                     "operator": "中国联通",
                     "region": _cu_region(it.get("provinceName"), it.get("bidCompany")),
                     "source": "中国联通采购与招标网",
-                    "url": f"https://www.chinaunicombidding.cn/#/noticeDetail?id={nid}",
+                    "url": f"https://www.chinaunicombidding.cn/bidInformation/detail?id={nid}",
                     "snapshot_path": "",
                     "build_content": "",
-                    "publish_type": "023002" if is_result else "022002",
+                    "publish_type": tp,
                     "bid_company": it.get("bidCompany") or "",
                 })
             print(f"  [CU/{tname}] p{pno}: +{new} (共 {total} 条)")
@@ -1357,136 +1406,76 @@ def fetch_cu_detail(pg, nid):
     return txt, data, None
 
 
+def collect_operator(pg, operator, pages, details):
+    """先抓栏目再补关键词。详情抓取必须在离开本运营商网站前完成。"""
+    if operator == 'cmcc':
+        pg.goto("https://b2b.10086.cn/b2b/main/preparePurchaseNoticeList.html",
+                wait_until="domcontentloaded", timeout=90000)
+        pg.wait_for_timeout(4000)
+        rows = []
+        for kind in ("PROCUREMENT", "SELECTION_RESULTS", "ONE_SOURCE_PROCUREMENT", "CANDIDATE_PUBLICITY"):
+            rows.extend(fetch_cmcc(pg, pages=pages, page_size=50, notice_type=kind))
+        extra = sweep_cmcc(pg)
+        extra.extend(sweep_cmcc(pg, FOCUS_TERMS, ("ONE_SOURCE_PROCUREMENT", "CANDIDATE_PUBLICITY")))
+    elif operator == "ct":
+        pg.goto(CT_HOME, wait_until="domcontentloaded", timeout=90000)
+        pg.wait_for_timeout(4000)
+        rows = fetch_ct(pg, pages=min(pages, 3))
+        extra = []
+        for term in FOCUS_TERMS:
+            extra.extend(fetch_ct(pg, pages=1, types=["ow7t"], keyword=term))
+        for term in ("号线", "综合资源", "网管", "网络域"):
+            extra.extend(fetch_ct(pg, pages=1, types=["n0eves", "e2no", "e3erht"], keyword=term))
+    else:
+        pg.goto(CU_HOME, wait_until="domcontentloaded", timeout=45000)
+        pg.wait_for_timeout(5000)
+        rows = fetch_cu(pg, pages=pages)
+        extra = []
+        for term in ("号线", "网管", "综合资源", "宽固", "网络域", "信创"):
+            extra.extend(fetch_cu(pg, pages=2, keyword=term))
+    for r in extra:
+        r["supplement"] = True
+    unique = {r["id"]: r for r in extra}
+    unique.update({r["id"]: r for r in rows})
+    rows = sorted(unique.values(), key=lambda r: r["publish_date"], reverse=True)
+    saved = {r["id"]: r for r in db.query(limit=100000)}
+    for row in rows:
+        old = saved.get(row["id"])
+        if old and old.get("content"):
+            row["content"] = old["content"]
+            if not old.get("winner"):
+                row["winner"] = parse_supplier(row, row["content"])
+    if details:
+        try:
+            n = enrich_detail(pg, rows, limit=details)
+            print(f"[{operator}] 新取详情 {n} 条")
+        except Exception as exc:
+            print(f"[{operator}] 详情采集中断，保留已采公告: {str(exc)[:120]}")
+    return rows
+
+
 def run(which="all", pages=3, details=0):
     from playwright.sync_api import sync_playwright
     db.init()
     all_rows = []
     with sync_playwright() as p:
-        b, pg = launch(p)
-        try:
-            if which in ("all", "cmcc"):
-                print("[CMCC] start")
-                pg.goto("https://b2b.10086.cn/b2b/main/preparePurchaseNoticeList.html",
-                        wait_until="networkidle", timeout=90000)
-                pg.wait_for_timeout(4000)
-                # 采购公告（含截止日期）
-                r1 = fetch_cmcc(pg, pages=pages, notice_type="PROCUREMENT")
-                all_rows += r1
-                print("[CMCC] 采购公告 %d" % len(r1))
-                time.sleep(random.uniform(2, 4))
-                # 结果公示（含中选厂商）
-                r2 = fetch_cmcc(pg, pages=max(1, pages), notice_type="SELECTION_RESULTS")
-                all_rows += r2
-                print("[CMCC] 结果公示 %d" % len(r2))
-                # 关键词补扫：只翻最新 N 页会漏掉窗口外的网络数智类公告
-                try:
-                    r3 = sweep_cmcc(pg)
-                    have = {r["id"] for r in all_rows}
-                    add = [r for r in r3 if r["id"] not in have]
-                    all_rows += add
-                    print("[CMCC] 关键词补扫 +%d（窗口外补回）" % len(add))
-                except Exception as e:
-                    print("[CMCC] 关键词补扫失败: %s" % str(e)[:80])
-
-            if which in ("all", "ct"):
-                print("[CT] start")
-                pg.goto("https://caigou.chinatelecom.com.cn/",
-                        wait_until="networkidle", timeout=90000)
-                pg.wait_for_timeout(3000)
-                r2 = fetch_ct(pg, pages=min(pages, 2))
-                all_rows += r2
-                print("[CT] total %d" % len(r2))
-
-            if which in ("all", "cu"):
-                print("[CU] start")
-                b2 = None
-                try:
-                    b2, ctx2, pg2 = cuisine(p)
-                    pg2.goto(CU_HOME, wait_until="domcontentloaded", timeout=45000)
-                    pg2.wait_for_timeout(5000)
-                    ttl = pg2.title()
-                    if "联通" not in ttl:
-                        print(f"[CU] 首页未加载（标题='{ttl}'），跳过")
-                    else:
-                        r3 = fetch_cu(pg2, pages=max(1, min(pages, 15)))
-                        all_rows += r3
-                        print("[CU] total %d" % len(r3))
-                except Exception as e:
-                    print(f"[CU] 采集失败: {type(e).__name__}: {str(e)[:120]}")
-                finally:
-                    if b2:
-                        b2.close()
-
-            # 联通详情单独跑（浏览器上下文不同）
-            if details and any(r["id"].startswith("cu_") for r in all_rows):
-                print("[CU-DETAIL] start")
-                b3 = None
-                try:
-                    b3, ctx3, pg3 = cuisine(p)
-                    pg3.goto(CU_HOME, wait_until="domcontentloaded", timeout=45000)
-                    pg3.wait_for_timeout(4000)
-                    cu_rows = [r for r in all_rows if r["id"].startswith("cu_")]
-                    pre = []
-                    for r in cu_rows:
-                        ok, lv, why = classifier.classify(r.get("title", ""), "")
-                        if needs_detail(r.get("title", "")):
-                            pre.append(r)
-                    print(f"[CU-DETAIL] 预筛 {len(pre)}/{len(cu_rows)} 条")
-                    done = 0
-                    for r in pre:
-                        if done >= details:
-                            break
-                        txt, meta, err = fetch_cu_detail(pg3, r["uuid"])
-                        if err:
-                            print(f"    skip {r['title'][:36]}: {err}")
-                            continue
-                        done += 1
-                        r["content"] = (txt or "")[:8000]
-                        a_num = parse_amount(txt or "")
-                        if a_num:
-                            r["amount_value"] = a_num
-                            r["amount_raw"] = str(a_num)
-                        bc = parse_build_content(txt or "", r.get("title", ""))
-                        if bc:
-                            r["build_content"] = bc
-                        w = parse_winner(txt or "")
-                        if w:
-                            r["winner"] = w
-                        # 截止日期
-                        dl = _cu_deadline(txt or "")
-                        if dl:
-                            r["deadline"] = dl
-                        if meta:
-                            r["region"] = _cu_region(meta.get("provinceName"),
-                                                     meta.get("bidCompany") or r.get("bid_company"))
-                        # 存快照
-                        try:
-                            r["snapshot_path"] = db.save_snapshot(r["id"], txt or "")
-                        except Exception:
-                            pass
-                        print(f"    ✓ {r['title'][:40]} | 金额={r.get('amount_raw') or '—'}")
-                        time.sleep(random.uniform(1.5, 2.5))
-                    print(f"[CU-DETAIL] 完成 {done} 条")
-                except Exception as e:
-                    print(f"[CU-DETAIL] 失败: {type(e).__name__}: {str(e)[:120]}")
-                finally:
-                    if b3:
-                        b3.close()
-
-            if details and all_rows:
-                # 先过滤再抽取：只对网络域公告进详情，省流量也不浪费
-                pre = []
-                for r in all_rows:
-                    if r["id"].startswith("cu_"):
-                        continue  # 联通已单独处理
-                    ok, lv, why = classifier.classify(r.get("title", ""))
-                    if needs_detail(r.get("title", "")):
-                        r["relevance"], r["relevance_reason"] = lv, why
-                        pre.append(r)
-                print(f"[DETAIL] 预筛后 {len(pre)}/{len(all_rows)} 条，抽取 {min(details, len(pre))}")
-                enrich_detail(pg, pre, limit=details)
-        finally:
-            b.close()
+        for op in ("cmcc", "ct", "cu"):
+            if which not in ("all", op):
+                continue
+            browser = None
+            try:
+                if op == "cu":
+                    browser, _, pg = cuisine(p)
+                else:
+                    browser, pg = launch(p)
+                all_rows.extend(collect_operator(pg, op, pages, details))
+            except Exception as exc:
+                print(f"[{op}] 采集失败: {type(exc).__name__}: {str(exc)[:120]}")
+            finally:
+                if browser:
+                    browser.close()
+    if not all_rows:
+        raise RuntimeError("没有取得任何列表，保留上次采集数据。")
 
     # ---- 网络域过滤：无关项目不入库 ----
     kept, dropped = [], []
@@ -1519,7 +1508,7 @@ def run(which="all", pages=3, details=0):
     stale_n = 0
     for op, rs in seen_by_op.items():
         ids = [r["id"] for r in rs]
-        dates = [r["publish_date"] for r in rs if r.get("publish_date")]
+        dates = [r["publish_date"] for r in rs if r.get("publish_date") and not r.get("supplement")]
         # 兜底下限必须"稳健"：列表里偶尔混进往年旧公告（如 2025-01-28 的联通国际项目），
         # 用绝对最小日期会把下限拉到一年前，导致本期窗口外的近期记录全被误判下架。
         # 只取最近 120 天内的日期算下限，且样本不足 10 条时放弃下架判定（宁可不标，不可错标）。

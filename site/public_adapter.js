@@ -2,6 +2,19 @@
 (function () {
   const originalFetch = window.fetch.bind(window);
   const chinaToday = (date = new Date()) => new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Shanghai'}).format(date);
+  function matches(r, kw) {
+    if (!kw) return true;
+    const text = [r.title,r.content,r.build_content,r.region,r.winner,r.notice_type,r.operator].join(' ').toLowerCase();
+    if (text.includes(kw)) return true;
+    const normal = x => x.replace(/国产化|国产信创|信创|自主可控|国产替代|国产适配|国产改造/g,'国产')
+      .replace(/[（）]/g, c => c === '（' ? '(' : ')');
+    const region = (r.region || '').trim();
+    let query = normal(kw);
+    if (region && query.startsWith(region)) query = query.slice(region.length).trim();
+    if (query.length > 4) query = query.replace(/项目$/, '');
+    const norm = normal(text);
+    return query.split(/\s+/).every(term => norm.includes(term));
+  }
   function filterRows(rows, params, today = chinaToday()) {
     const kw = (params.get('kw') || '').trim().toLowerCase();
     const op = params.get('operator'), status = params.get('status');
@@ -14,7 +27,7 @@
     }
     return rows.filter(r =>
       (params.get("scope") === "all" || r.in_scope !== false) &&
-      (!kw || [r.title, r.content, r.build_content, r.region, r.winner].some(x => String(x || '').toLowerCase().includes(kw))) &&
+      matches(r,kw) &&
       (!op || op === 'all' || r.operator === op) &&
       (!status || status === 'all' || r.status === status) &&
       (!from || ((r.publish_date || '').slice(0,10) >= from && (r.publish_date || '').slice(0,10) <= today))
@@ -25,14 +38,14 @@
   window.fetch = async function(input, options) {
     const url = new URL(String(input), window.location.href);
     if (url.pathname === '/api/bids') {
-      const response = await originalFetch('./data/bids.json', {cache: 'no-cache'});
+      const response = await originalFetch('./data/bids.json?v=20261222', {cache: 'no-cache'});
       if (!response.ok) throw new Error('公告数据暂时不可用');
       const data = await response.json();
       const rows = filterRows(data.rows || [], url.searchParams);
       return new Response(JSON.stringify({ok:true, rows, count:rows.length}), {headers:{'Content-Type':'application/json'}});
     }
     if (url.pathname === '/api/stats') {
-      const response = await originalFetch('./data/stats.json', {cache:'no-cache'});
+      const response = await originalFetch('./data/stats.json?v=20261222', {cache:'no-cache'});
       if (!response.ok) throw new Error('统计数据暂时不可用');
       const all = await response.json();
       const stats = url.searchParams.get('scope') === 'all' ? all : {...all, ...all.network};

@@ -1,7 +1,7 @@
 """独立补齐结果公告的中选厂商；保留历史状态、正文和已有快照。"""
 import argparse
 import json
-import re
+from notice_rules import is_result, notice_info
 import time
 from pathlib import Path
 import collector
@@ -13,11 +13,11 @@ def pending_rows():
         rows = [dict(r) for r in c.execute(
             "SELECT * FROM bids WHERE winner IS NULL OR trim(winner)='' "
             "ORDER BY publish_date DESC, first_seen DESC")]
-    return [r for r in rows if re.search(r"结果|候选|成交", r.get("title") or "")]
+    return sorted((r for r in rows if is_result(r)), key=lambda r: not notice_info(r)["is_direct"])
 
 
 def apply_text(row, text):
-    winner = collector.parse_winner(text)
+    winner = collector.parse_supplier(row, text)
     if not winner:
         return False
     sets, args = ["winner=?"], [winner]
@@ -67,7 +67,7 @@ def main():
         # 独立于日常详情的数量限额，同时补抓此前遗漏的历史结果公告。
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
-            for prefix in ("cmcc_", "cu_"):
+            for prefix in ("cmcc_", "cu_", "ct_"):
                 selected = [r for r in waiting if r["id"].startswith(prefix) and r.get("uuid")][:args.limit]
                 if not selected:
                     continue
@@ -76,6 +76,8 @@ def main():
                     if prefix == "cu_":
                         browser, ctx, page = collector.cuisine(p)
                         page.goto(collector.CU_HOME, wait_until="domcontentloaded", timeout=60000)
+                    elif prefix == "ct_":
+                        browser, page = collector.launch(p)
                     else:
                         browser, page = collector.launch(p)
                         page.goto("https://b2b.10086.cn/b2b/main/preparePurchaseNoticeList.html", wait_until="domcontentloaded", timeout=60000)
@@ -83,14 +85,16 @@ def main():
                     for row in selected:
                         if prefix == "cu_":
                             text, meta, err = collector.fetch_cu_detail(page, row["uuid"])
+                        elif prefix == "ct_":
+                            text, meta, err = collector.fetch_ct_detail(page, row)
                         else:
                             text, meta, err = collector.fetch_cmcc_detail(page, {
-                                "id": row["id"][5:], "uuid": row["uuid"], "publishType": "SELECTION_RESULTS"})
+                                "id": row["id"][5:], "uuid": row["uuid"], "publishType": collector.cmcc_publish_type(row)})
                         if text:
                             updated += apply_text(row, text)
                         if err:
                             print(f"待重试 {row['id']}: {err}", flush=True)
-                        time.sleep(1)
+                        time.sleep(5.5 if prefix == "ct_" else 1.3)
                 except Exception as exc:
                     print(f"{prefix} 补抓暂未完成，后续重试：{exc}", flush=True)
                 finally:

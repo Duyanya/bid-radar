@@ -38,10 +38,13 @@ jobs:
           python -m pip install -q -r requirements.txt
           python -m playwright install --with-deps chromium
 
+      - name: 检查网络域、公告类型和厂商提取规则
+        run: python -m unittest -q
+
       - name: 抓取三家公告
         env:
           PYTHONIOENCODING: utf-8
-        run: xvfb-run -a python collector.py all 15 20
+        run: xvfb-run -a python collector.py all 25 100
 
       - name: 独立补抓结果公告的中选厂商
         env:

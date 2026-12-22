@@ -20,6 +20,7 @@ OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE / "site"
 sys.path.insert(0, str(BASE))
 import db  # noqa: E402
 from network_scope import classify_network, RULE_VERSION
+from notice_rules import annotate
 
 
 def main() -> int:
@@ -34,6 +35,7 @@ def main() -> int:
     stats = dict(db.stats())
     stats["ok"] = True
     for row in rows:
+        annotate(row)
         inside, level, reason = classify_network(row.get("title", ""), row.get("content", ""))
         row.update(in_scope=inside, scope_level=level, scope_reason=reason, scope_version=RULE_VERSION)
     selected = [row for row in rows if row["in_scope"]]
@@ -91,7 +93,7 @@ def main() -> int:
     # index.html：注入静态适配层
     html = (BASE / "index.html").read_text(encoding="utf-8")
     shutil.copyfile(BASE / "public_adapter.js", OUT / "public_adapter.js")
-    shim = '<script src="./public_adapter.js"></script>'
+    shim = f'<script src="./public_adapter.js?v={RULE_VERSION}"></script>'
     if "</head>" not in html:
         print("!! index.html 缺少 </head>，无法注入")
         return 2

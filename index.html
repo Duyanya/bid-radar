@@ -43,9 +43,60 @@
 
   .wrap{background:var(--panel);border:1px solid var(--line);border-radius:11px;overflow:hidden}
 
-  .lists{display:grid;gap:18px}
+  .lists{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+  .list-nav{position:sticky;top:0;z-index:8;display:flex;align-items:center;gap:6px;
+    padding:8px 0;background:var(--bg);border-bottom:1px solid var(--line);height:54px}
+  .list-nav button,.fold{font:inherit;font-weight:550;cursor:pointer;border-radius:7px;
+    border:1px solid transparent;padding:7px 13px;background:none;color:#a9b8ce}
+  .list-nav button:hover,.fold:hover{color:white;background:var(--panel2)}
+  .list-nav button[aria-pressed=true]{color:#dbeafe;background:#183052;border-color:#325d93}
+  .list-nav b{font-size:12px;color:#8dbeff;margin-left:7px;font-variant-numeric:tabular-nums}
+  .list-nav #directTab b{color:#7ed9c7}
+  .fold{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:13px;
+    border-color:#334359;background:var(--panel);color:#bcd7ff;padding:5px 11px}
+  .fold::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+    transform:translateY(-2px) rotate(45deg)}
+  .fold[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+  .wrap{overflow-x:auto}
+  table{min-width:1140px}
+  .vendor{display:block;color:#c3a7fe;min-width:8em;max-width:20em;font-weight:550}
+  .role{color:#88bfeb;display:block;font-size:11.5px;margin-bottom:3px}
+  .direct-label{color:#77d8c4}
+  .section-note{margin-left:3px}
+  @media(max-width:740px){
+    body{padding:12px 10px 36px}
+    .cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:10px}
+    .card{padding:8px}.card .v{font-size:19px}.card .k{font-size:11px;letter-spacing:0}
+    .live{margin-left:0;border-radius:8px;min-width:0}
+    .bar{gap:6px}.bar input[type=text]{min-width:0;flex:1 1 170px}
+    .sortbar{flex-wrap:wrap}.section-note{display:none}
+    .list-nav{gap:2px;justify-content:space-between}
+    .list-nav button{font-size:12px;padding:8px 4px;white-space:nowrap}
+    .list-nav b{font-size:11px;margin-left:3px}
+    .section-head{gap:7px}
+    .wrap table,.wrap tbody{min-width:0;display:block}
+    .wrap thead{display:block;overflow-x:auto}
+    .wrap th{padding:9px}
+    .wrap tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:7px 13px;
+      border-bottom:1px solid #334359;padding:14px}
+    .wrap tbody td{padding:0;border:0}
+    .wrap td:nth-child(1),.wrap td:nth-child(2),.wrap td:nth-child(7),.wrap .empty{width:100%;max-width:none!important}
+    .wrap td:nth-child(1){order:1}.wrap td:nth-child(1) .t{font-size:14px;max-width:none}
+    .wrap td:nth-child(2){order:3;color:#a4afbc}
+    .wrap td:nth-child(3),.wrap td:nth-child(4){order:0}
+    .wrap td:nth-child(4){margin-left:auto;font-size:12px;color:#a4afbc}
+    .wrap td:nth-child(5),.wrap td:nth-child(6){order:4}
+    .wrap td:nth-child(5):has(.dl)::before{content:'截止 ';color:var(--dim)}
+    .wrap td:nth-child(5) div{display:inline;margin-left:4px}
+    .wrap td:nth-child(6):not(:has(.amt)),.wrap td:nth-child(5):not(:has(.dl)),#tbTender td:nth-child(7){display:none}
+    .wrap td:nth-child(7){order:2}.wrap .vendor{max-width:none}
+    .wrap td:nth-child(n+8){order:5}.wrap td:nth-child(9){margin-left:auto}
+    .wrap .empty{padding:24px 5px}
+  }
+  @media(max-width:360px){.list-nav b{display:none}}
+
   .list-section{min-width:0}
-  .section-head{display:flex;align-items:baseline;gap:10px;margin:4px 2px 8px}
+  .section-head{display:flex;align-items:center;gap:10px;padding:9px 2px;background:var(--bg);position:sticky;top:54px;z-index:5}
   .section-title{font-size:15px;font-weight:650;color:#f0f6fc}
   .section-count{font-size:12px;color:#93c5fd;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.28);padding:2px 8px;border-radius:999px}
   .section-note{font-size:12px;color:var(--dim)}
@@ -127,19 +178,21 @@
   <div class="card g"><div class="k">官网在架</div><div class="v" id="s-active">—</div></div>
   <div class="card w"><div class="k">已下架存档</div><div class="v" id="s-arch">—</div></div>
   <div class="card c"><div class="k">含金额</div><div class="v" id="s-amt">—</div></div>
-  <div class="card w"><div class="k">已公示中选</div><div class="v" id="s-win">—</div></div>
+  <div class="card w"><div class="k">已提取厂商</div><div class="v" id="s-win">—</div></div>
   <div class="card"><div class="k">中国移动</div><div class="v" id="s-cmcc">—</div></div>
   <div class="card"><div class="k">中国电信</div><div class="v" id="s-ct">—</div></div>
   <div class="card"><div class="k">中国联通</div><div class="v" id="s-cu">—</div></div>
 </div>
 
-<div style="margin:12px 0;color:#8b98a5;font-size:13px;line-height:1.7">网络域项目默认收录网络运营相关的软件、系统、平台与研发项目，含软件开发服务。重点关注宽带、管线与通信资源（如杆路、管孔、纤芯），也涵盖故障监控、装维调度、开通编排、网优分析和网络智能化。<br>默认范围排除工程施工、硬件设备采购、单纯服务（如运维维保、技术支撑、检测评估）、安全及经营管理项目。范围外及待核验的历史记录可在“全部留存”中查询，官网下架不删除记录或快照。</div>
+<div style="margin:12px 0;color:#8b98a5;font-size:13px;line-height:1.7">默认收录运营商网络域软件与研发项目，涵盖号线、宽固、综合资源、网管、装维、网络运营及相关信创改造。
+<details><summary style="cursor:pointer;color:#9cbbdf;display:inline-block">查看收录范围与公示口径 ▾</summary>
+排除纯施工、硬件供货、单纯运维服务、安全及经营管理项目。历史记录可切换到“全部留存”查询。直接采购和单一来源公示归入招标结果，拟采购供应商和候选人尚未确认成交，请以原文为准。</details></div>
 <div class="bar">
   <select id="scope" aria-label="项目范围">
     <option value="network">网络域项目</option>
     <option value="all">全部留存（含范围外）</option>
   </select>
-  <input type="text" id="kw" placeholder="搜索名称 / 省份 / 内容 / 中选厂商…">
+  <input type="text" id="kw" placeholder="搜索项目、地区或厂商" aria-label="搜索项目、地区或厂商">
   <select id="op">
     <option value="all">全部运营商</option>
     <option value="中国移动">中国移动</option>
@@ -169,18 +222,27 @@
   <button class="btn" onclick="resetFilters()">重置条件</button>
   <button class="btn" id="cfClear" style="display:none" onclick="clearColFilters()">清空列筛选</button>
   <div class="spacer"></div>
-  <button class="btn" onclick="exportCSV()">导出 CSV</button>
-  <button class="btn pri" id="rf" onclick="refresh()">立即抓取</button>
+  <div style="display:flex;gap:8px">
+    <button class="btn" onclick="exportCSV()">导出 CSV</button>
+    <button class="btn pri" id="rf" onclick="refresh()">立即抓取</button>
+  </div>
 </div>
 
+<nav class="list-nav" id="listNav" aria-label="快速查看">
+  <button type="button" data-mode="all" aria-pressed="true">全部<b id="allTotal"></b></button>
+  <button type="button" data-mode="tender" aria-pressed="false">招标公告<b id="tenderTotal"></b></button>
+  <button type="button" data-mode="result" aria-pressed="false">招标结果<b id="resultTotal"></b></button>
+  <button type="button" data-mode="direct" aria-pressed="false" id="directTab">直接采购<b id="directTotal"></b></button>
+</nav>
 <div class="lists">
-  <section class="list-section" aria-labelledby="tenderTitle">
+  <section class="list-section" id="tenderSection" aria-labelledby="tenderTitle">
     <div class="section-head">
-      <div class="section-title" id="tenderTitle">招标公告 / 询比公告</div>
+      <div class="section-title" id="tenderTitle">招标公告</div>
       <span class="section-count" id="tenderCount">0 条</span>
-      <span class="section-note">采购、招标、询比等前置公告</span>
+      <span class="section-note">招标、询比、比选及其他采购公告</span>
+      <button class="fold" type="button" aria-controls="tenderPanel" aria-expanded="true" aria-label="收起招标公告">收起</button>
     </div>
-    <div class="wrap">
+    <div class="wrap" id="tenderPanel">
       <table>
         <thead class="filterable-head"><tr>
       <th class="sortable" data-k="title" style="width:26%">名称<span class="arrow">↕</span></th>
@@ -189,7 +251,7 @@
       <th class="sortable on" data-k="publish_date">发布日期<span class="arrow">↓</span></th>
       <th class="sortable" data-k="deadline">截止日期<span class="arrow">↕</span></th>
       <th class="sortable" data-k="amount_value">招标金额<span class="arrow">↕</span></th>
-      <th>中选厂商</th>
+      <th>公示厂商</th>
       <th>运营商</th>
       <th>来源</th>
       <th>状态</th>
@@ -198,27 +260,28 @@
       </table>
     </div>
   </section>
-  <section class="list-section" aria-labelledby="candidateTitle">
+  <section class="list-section" id="resultSection" aria-labelledby="resultTitle">
     <div class="section-head">
-      <div class="section-title" id="candidateTitle">中标候选人 / 中选候选人公示</div>
-      <span class="section-count" id="candidateCount">0 条</span>
-      <span class="section-note">候选人及评审结果单独展示</span>
+      <div class="section-title" id="resultTitle">招标结果</div>
+      <span class="section-count" id="resultCount">0 条</span>
+      <span class="section-note">含候选人、评审结果、成交结果及直接采购公示</span>
+      <button class="fold" type="button" aria-controls="resultPanel" aria-expanded="true" aria-label="收起招标结果">收起</button>
     </div>
-    <div class="wrap">
+    <div class="wrap" id="resultPanel">
       <table>
-        <thead><tr>
+        <thead class="filterable-head"><tr>
       <th class="sortable" data-k="title" style="width:26%">名称<span class="arrow">↕</span></th>
       <th style="width:22%">项目建设内容</th>
       <th>公告类型</th>
       <th class="sortable on" data-k="publish_date">发布日期<span class="arrow">↓</span></th>
       <th class="sortable" data-k="deadline">截止日期<span class="arrow">↕</span></th>
       <th class="sortable" data-k="amount_value">招标金额<span class="arrow">↕</span></th>
-      <th>中选厂商</th>
+      <th>公示厂商</th>
       <th>运营商</th>
       <th>来源</th>
       <th>状态</th>
     </tr></thead>
-        <tbody id="tbCandidate"><tr><td colspan="10" class="empty">加载中…</td></tr></tbody>
+        <tbody id="tbResult"><tr><td colspan="10" class="empty">加载中…</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -281,7 +344,7 @@ function safeUrl(value){
 function escapeHTML(value){return String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function row(input){
   const r={...input};
-  for(const key of ['title','region','relevance','build_content','notice_type','winner','operator','publish_date','first_seen']) r[key]=escapeHTML(r[key]);
+  for(const key of ['title','region','relevance','build_content','notice_type','supplier_role','winner','operator','publish_date','first_seen']) r[key]=escapeHTML(r[key]);
   r.url=escapeHTML(safeUrl(r.url));
   const st = r.status === 'active'
     ? '<span class="tag live">在架</span>'
@@ -299,11 +362,13 @@ function row(input){
     <td><span class="t">${r.title||''}</span>
         <div class="muted" style="font-size:11px;margin-top:3px">${r.region||''} · ${r.in_scope === false ? escapeHTML(r.scope_level || '范围外') + '留存' : (r.relevance||'')} · 首次记录 ${(r.first_seen||'').slice(0,10)}</div>${r.in_scope === false ? '<div class="muted" style="font-size:11px;margin-top:3px">' + escapeHTML(r.scope_reason) + '</div>' : ''}</td>
     <td style="max-width:300px"><span style="font-size:12.5px;line-height:1.5">${r.build_content || '<span class="muted">—</span>'}</span></td>
-    <td><span class="muted">${r.notice_type||'—'}</span></td>
+    <td><span class="muted ${r.is_direct ? 'direct-label' : ''}">${r.notice_type||'—'}</span></td>
     <td class="dl">${(r.publish_date||'—')}</td>
     <td>${dlCell(r.deadline)}</td>
     <td>${amt}</td>
-    <td>${r.winner ? `<b style="color:#a78bfa">${r.winner}</b>` : '<span class="muted">未获取</span>'}</td>
+    <td>${r.notice_group === 'result'
+      ? `<span class="role">${r.supplier_role}</span>` + (r.winner ? `<span class="vendor">${r.winner}</span>` : '<span class="muted">未获取</span>')
+      : '<span class="muted">—</span>'}</td>
     <td>${opTag(r.operator)}</td>
     <td>${src}${snap}</td>
     <td>${st}</td>
@@ -340,7 +405,7 @@ const COLS = [
   {k:'publish_date',  t:'date', label:'发布日期',    get:r => (r.publish_date||'').slice(0,10)},
   {k:'deadline',      t:'date', label:'截止日期',    get:r => (r.deadline||'').slice(0,10)},
   {k:'amount_value',  t:'amt',  label:'招标金额',    get:r => r.amount_value},
-  {k:'winner',        t:'text', label:'中选厂商',    get:r => r.winner || '未获取'},
+  {k:'winner',        t:'text', label:'公示厂商',    get:r => r.winner || '未获取'},
   {k:'operator',      t:'enum', label:'运营商',      get:r => r.operator || '未标注'},
   {k:'source',        t:'enum', label:'来源',        get:r => sourceKind(r)},
   {k:'status',        t:'enum', label:'状态',        get:r => (r.status === 'active' ? '在架' : '已下架')}
@@ -458,7 +523,7 @@ window.addEventListener('resize', closePop);
 
 function initFunnels(){
   document.querySelectorAll('thead.filterable-head th').forEach((th, i) => {
-    const col = COLS[i];
+    const col = COLS[th.cellIndex];
     if (!col || th.querySelector('.fbtn')) return;
     const b = document.createElement('span');
     b.className = 'fbtn'; b.textContent = '筛';
@@ -474,7 +539,7 @@ function initFunnels(){
 
 function syncFunnel(){
   document.querySelectorAll('thead.filterable-head th').forEach((th, i) => {
-    const col = COLS[i], b = th.querySelector('.fbtn');
+    const col = COLS[th.cellIndex], b = th.querySelector('.fbtn');
     if (!col || !b) return;
     const on = cfActive(col.k);
     b.classList.toggle('on', on);
@@ -488,6 +553,7 @@ function syncFunnel(){
 }
 
 function resetFilters(){
+  mode="all"; expandLists();
   $('scope').value='network'; $('kw').value=''; $('op').value='all'; $('st').value='all'; $('dy').value='';
   Object.keys(CF).forEach(k=>delete CF[k]);
   SORT.k='publish_date'; SORT.dir=-1; syncSortUI(); load();
@@ -499,10 +565,34 @@ function clearColFilters(){
   toast('已清空表头列筛选');
 }
 
-function isCandidateNotice(r){
-  const text = `${r.notice_type || ''} ${r.title || ''}`;
-  return /中标候选人|中选候选人|候选人公示/.test(text);
+let mode = 'all';
+function foldList(button, expand) {
+  const panel = $(button.getAttribute('aria-controls'));
+  panel.hidden = !expand;
+  button.setAttribute('aria-expanded', String(expand));
+  button.textContent = expand ? '收起' : '展开';
+  button.setAttribute('aria-label', button.textContent + button.closest('section').querySelector('.section-title').textContent);
 }
+function expandLists(){
+  document.querySelectorAll('.fold').forEach(b => foldList(b,true));
+}
+document.querySelectorAll('.fold').forEach(button => {
+  button.onclick = () => {
+    const section = button.closest('section');
+    const pinned = section.getBoundingClientRect().top < 54;
+    foldList(button,button.getAttribute('aria-expanded') !== 'true');
+    if (pinned) window.scrollBy(0,section.getBoundingClientRect().top-54);
+  };
+});
+document.querySelectorAll('#listNav button').forEach(button => {
+  button.onclick = () => {
+    const pinned = $('listNav').getBoundingClientRect().top <= 0;
+    mode = button.dataset.mode;
+    expandLists();
+    renderView();
+    if (pinned) window.scrollBy(0, document.querySelector('.lists').getBoundingClientRect().top - $('listNav').offsetHeight);
+  };
+});
 
 function renderSection(id, rows){
   const tb = $(id);
@@ -515,16 +605,32 @@ function renderSection(id, rows){
 
 function renderView(){
   const rows = applySort(applyColFilters(RAW));
-  VIEW = rows;
-  const candidateRows = rows.filter(isCandidateNotice);
-  const tenderRows = rows.filter(r => !isCandidateNotice(r));
-  renderSection('tbTender', tenderRows);
-  renderSection('tbCandidate', candidateRows);
-  $('tenderCount').textContent = `${tenderRows.length} 条`;
-  $('candidateCount').textContent = `${candidateRows.length} 条`;
+  const tenders = rows.filter(r => r.notice_group !== 'result');
+  const results = rows.filter(r => r.notice_group === 'result');
+  const direct = results.filter(r => r.is_direct);
+  const groups = {all:rows,tender:tenders,result:results,direct};
+  VIEW = groups[mode];
+  document.querySelectorAll('#listNav button').forEach(button => {
+    const k = button.dataset.mode;
+    button.setAttribute('aria-pressed',String(mode === k));
+    $(k+'Total').textContent = fmt(groups[k].length);
+  });
+  $('tenderSection').hidden = mode === 'result' || mode === 'direct';
+  $('resultSection').hidden = mode === 'tender';
+  const visibleResults = mode === 'direct' ? direct : results;
+  renderSection('tbTender', tenders);
+  renderSection('tbResult', visibleResults);
+  $('tenderCount').textContent = `${tenders.length} 条`;
+  $('resultCount').textContent = `${visibleResults.length} 条`;
+  $('resultTitle').textContent = mode === 'direct' ? '直接采购' : '招标结果';
+  const resultButton = $('resultSection').querySelector('.fold');
+  resultButton.setAttribute('aria-label',resultButton.textContent + $('resultTitle').textContent);
+  $('resultSection').querySelector('.section-note').textContent = mode === 'direct'
+    ? '拟采购供应商以公示为准，后续成交情况请核对结果公告'
+    : '含候选人、评审结果、成交结果及直接采购公示';
   const sk = {publish_date:'发布日期', deadline:'截止日期', amount_value:'金额', title:'名称'}[SORT.k] || '发布日期';
   const n = cfCount();
-  $('liveTxt').textContent = `显示 ${rows.length} / ${RAW.length} 条 · 公告 ${tenderRows.length} · 候选人 ${candidateRows.length} · ${sk}${SORT.dir === 1 ? '升序' : '降序'}`
+  $('liveTxt').textContent = `显示 ${VIEW.length} / ${RAW.length} 条 · 公告 ${tenders.length} · 结果 ${results.length} · ${sk}${SORT.dir === 1 ? '升序' : '降序'}`
     + (n ? ` · 列筛选 ${n} 项` : '') + ($('scope').value === 'all' ? ' · 全部留存' : ' · 网络域项目');
   syncFunnel();
 }
@@ -538,12 +644,12 @@ function csvCell(v){
 function exportCSV(){
   if (!VIEW.length){ toast('当前筛选没有数据，未导出'); return; }
   const head = ['名称','项目建设内容','公告类型','发布日期','截止日期','招标金额(元)',
-                '中选厂商','运营商','省份','相关性','状态','首次记录','官网链接','本地快照'];
+                '公示厂商','厂商公示阶段','公告分组','运营商','省份','相关性','状态','首次记录','官网链接','本地快照'];
   const lines = [head.join(',')];
   VIEW.forEach(r => lines.push([
     r.title, r.build_content, r.notice_type, (r.publish_date||'').slice(0,10),
     (r.deadline||'').slice(0,10), (r.amount_value == null ? '' : r.amount_value),
-    r.winner, r.operator, r.region, (r.in_scope === false ? (r.scope_level + "留存") : r.relevance),
+    r.winner, r.supplier_role, r.notice_group === 'result' ? '招标结果' : '招标公告', r.operator, r.region, (r.in_scope === false ? (r.scope_level + "留存") : r.relevance),
     r.status === 'active' ? '在架' : '已下架', (r.first_seen||'').slice(0,10),
     r.url, r.snapshot_path
   ].map(csvCell).join(',')));
@@ -613,10 +719,17 @@ async function load(){
     const j = await res.json();
     if(sequence !== loadSequence) return;
     RAW = j.rows || [];
+    if ($('kw').value.trim() && RAW.length) {
+      expandLists();
+      if ((mode === 'tender' && RAW.every(r => r.notice_group === 'result')) ||
+          (mode === 'result' && RAW.every(r => r.notice_group !== 'result')) ||
+          (mode === 'direct' && RAW.every(r => !r.is_direct))) mode='all';
+    }
     renderView();
   }catch(e){
     if(sequence !== loadSequence) return;
-    RAW=[]; VIEW=[]; $('liveTxt').textContent='数据加载失败'; $('tb').innerHTML = '<tr><td colspan="10" class="empty">数据加载失败，请检查网络后重试，或稍后联系管理员</td></tr>';
+    RAW=[]; renderView(); $('liveTxt').textContent='数据加载失败';
+    $('tbResult').innerHTML = $('tbTender').innerHTML = '<tr><td colspan="10" class="empty">数据加载失败，请检查网络后重试，或稍后联系管理员</td></tr>';
   }
   loadStats();
 }
@@ -656,7 +769,7 @@ async function refresh(){
   try{
     await fetch('/api/refresh', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({which:'all', pages:2})});
-    toast('抓取已在后台启动，约 1-2 分钟后自动刷新');
+    toast('后台采集已启动，完成时间取决于运营商网站响应速度');
     setTimeout(()=>{ load(); }, 25000);
     setTimeout(()=>{ load(); }, 60000);
   }catch(e){ toast('启动失败：' + e.message); }
@@ -687,6 +800,9 @@ document.querySelectorAll('th.sortable').forEach(th => {
 
 syncSortUI();
 initFunnels();
+const initial = new URLSearchParams(location.search);
+if (['direct','tender','result'].includes(initial.get('view'))) mode=initial.get('view');
+if (initial.has('kw')) $('kw').value=initial.get('kw');
 load();
 </script>
 </body>

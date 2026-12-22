@@ -7,6 +7,8 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 import db
+from notice_rules import annotate
+from network_scope import classify_network
 
 PORT = int(os.environ.get("PORT", "8848"))
 # 0.0.0.0 = 同一局域网内任何设备都能访问；改成 127.0.0.1 则只限本机
@@ -44,9 +46,16 @@ class H(BaseHTTPRequestHandler):
             return self._send(404, "index.html missing", "text/plain; charset=utf-8")
 
         if p == "/api/bids":
-            rows = db.query(op=q.get("operator"), kw=q.get("kw"),
+            rows = db.query(op=q.get("operator"),
                             status=q.get("status"), days=q.get("days"),
-                            limit=int(q.get("limit", 500)))
+                            limit=100000)
+            rows = [r for r in map(annotate, rows) if matches(r, q.get("kw", ""))]
+            for row in rows:
+                inside, level, why = classify_network(row["title"], row["content"])
+                row.update(in_scope=inside, scope_level=level, scope_reason=why)
+            if q.get("scope") == "network":
+                rows = [r for r in rows if r["in_scope"]]
+            rows = rows[:int(q.get("limit", 500))]
             return self._send(200, json.dumps(
                 {"ok": True, "count": len(rows), "rows": rows}, ensure_ascii=False))
 
@@ -105,12 +114,28 @@ class H(BaseHTTPRequestHandler):
             def bg():
                 try:
                     import collector
-                    collector.run(body.get("which", "all"), int(body.get("pages", 2)), 0)
+                    collector.run(body.get("which", "all"), int(body.get("pages", 2)), 40)
                 except Exception as e:
                     db.log_run("refresh", 0, 0, 0, str(e)[:300])
             threading.Thread(target=bg, daemon=True).start()
             return self._send(200, json.dumps({"ok": True, "msg": "抓取已在后台启动"}, ensure_ascii=False))
         return self._send(404, "{}")
+
+
+def matches(row, keyword):
+    import re
+    def normalize(value):
+        return re.sub(r"国产化|国产信创|信创|自主可控|国产替代|国产适配|国产改造", "国产",
+                      value.lower().replace("（", "(").replace("）", ")"))
+    text = " ".join(row.get(k) or "" for k in
+                    ("title", "content", "region", "winner", "build_content", "notice_type", "operator"))
+    if keyword.strip().lower() in text.lower():
+        return True
+    query = normalize(keyword.strip()).removeprefix(row.get("region") or "").strip()
+    if len(query) > 4:
+        query = query.removesuffix("项目")
+    norm = normalize(text)
+    return all(term in norm for term in query.split())
 
 
 if __name__ == "__main__":

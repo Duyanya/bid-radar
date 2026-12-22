@@ -53,7 +53,7 @@ def fill(apply=True):
         content = (r["content"] or "").strip()
         detail = bool(content)
         note = ("本文为采集时官网详情页正文的本地存档。" if detail else
-                "本条公告的详情页（/portal/noticeDetail）返回 401 认证失败，正文需门户登录后才能查看；"
+                "本条公告暂未取得详情正文。"
                 "此处仅归档采集到的列表字段与官网链接，官网下架后仍可核对标题、日期与类型。")
         meta = [
             ("运营商", r["operator"] or "—"),
@@ -61,7 +61,7 @@ def fill(apply=True):
             ("发布日期", r["publish_date"] or "—"),
             ("截止日期", r["deadline"] or "—"),
             ("金额（元）", str(r["amount_value"]) if r["amount_value"] else "未公示"),
-            ("中选厂商", r["winner"] or "未公示"),
+            ("公示厂商", r["winner"] or "未获取"),
             ("相关性", r["relevance"] or "—"),
             ("快照类型", "详情页快照" if detail else "列表页快照"),
             ("快照时间", datetime.now().strftime("%Y-%m-%d %H:%M")),

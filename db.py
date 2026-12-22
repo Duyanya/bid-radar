@@ -74,14 +74,20 @@ def checkpoint():
         c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 
-def save_snapshot(bid_id, html):
+def save_snapshot(bid_id, text):
     """把详情页原文落盘。官网下线后仍可查。"""
-    if not html:
+    if not text:
         return None
     safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in bid_id)[:80]
     p = SNAP / f"{safe}.html"
     try:
-        p.write_text(html, encoding="utf-8", errors="ignore")
+        from html import escape
+        page = ('<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                '<title>公告原文快照</title><style>body{max-width:860px;margin:2em auto;'
+                'padding:0 18px;font:16px/1.8 system-ui;white-space:pre-wrap;overflow-wrap:anywhere}'
+                '</style><body>' + escape(text) + '</body></html>')
+        p.write_text(page, encoding="utf-8", errors="ignore")
         return str(p.relative_to(BASE)).replace("\\", "/")
     except Exception:
         return None
@@ -101,6 +107,10 @@ def upsert(rows):
             if old:
                 # 只补空字段，不覆盖已有值（防止官网改动抹掉历史）
                 fields, vals = [], []
+                if (bid.startswith("ct_") and "/portal/noticeDetail" in (old["url"] or "")
+                        and (r.get("url") or "").startswith("https://caigou.chinatelecom.com.cn/DeclareDetails?")):
+                    fields.append("url=?")
+                    vals.append(r["url"])
                 for k in ("amount_raw", "amount_value", "winner", "deadline",
                           "content", "url", "uuid", "snapshot_path", "region", "notice_type",
                           "relevance", "relevance_reason", "build_content"):
